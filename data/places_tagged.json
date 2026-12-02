@@ -1597,27 +1597,6 @@
   "guessed": false
  },
  {
-  "name": "똥가리 속초점",
-  "type": "식사",
-  "list": "식사",
-  "category": "닭요리",
-  "food": [
-   "고기"
-  ],
-  "vibe": [
-   "무난"
-  ],
-  "zone": "속초권(차 20~35분)",
-  "dist_km": 9.89,
-  "address": "강원 속초시 중앙로147번길 16",
-  "lat": 38.2046155,
-  "lng": 128.5899514,
-  "sid": "1871392228",
-  "thumb": "https://ldb-phinf.pstatic.net/20231222_260/170323919133580r3W_JPEG/1000030092.jpg",
-  "naver": "https://map.naver.com/p/entry/place/1871392228",
-  "guessed": false
- },
- {
   "name": "어푸어부",
   "type": "식사",
   "list": "식사",
