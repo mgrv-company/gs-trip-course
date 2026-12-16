@@ -9711,5 +9711,119 @@
   "thumb": "",
   "naver": "https://map.naver.com/p/entry/place/2032818528",
   "guessed": false
+ },
+ {
+  "name": "괘진항",
+  "type": "식사",
+  "list": "식사",
+  "category": "음식점",
+  "food": [],
+  "vibe": [
+   "무난"
+  ],
+  "zone": "고성권(차 10~15분)",
+  "dist_km": 3.52,
+  "address": "강원 고성군 천진1길 11",
+  "lat": 38.2567046,
+  "lng": 128.5587784,
+  "sid": "1054361968",
+  "thumb": "",
+  "naver": "https://map.naver.com/p/entry/place/1054361968",
+  "guessed": false
+ },
+ {
+  "name": "얼큰하고시원한국수한그릇",
+  "type": "식사",
+  "list": "식사",
+  "category": "음식점",
+  "food": [],
+  "vibe": [
+   "무난"
+  ],
+  "zone": "고성권(차 10~15분)",
+  "dist_km": 6.86,
+  "address": "강원 고성군 용촌길 3-6",
+  "lat": 38.2307963,
+  "lng": 128.5797262,
+  "sid": "31881418",
+  "thumb": "",
+  "naver": "https://map.naver.com/p/entry/place/31881418",
+  "guessed": false
+ },
+ {
+  "name": "감자국 ROP",
+  "type": "식사",
+  "list": "식사",
+  "category": "음식점",
+  "food": [],
+  "vibe": [
+   "무난"
+  ],
+  "zone": "도보권",
+  "dist_km": 1.27,
+  "address": "강원 고성군 동해대로 5260",
+  "lat": 38.2758563,
+  "lng": 128.548745,
+  "sid": "3053536498",
+  "thumb": "",
+  "naver": "https://map.naver.com/p/entry/place/3053536498",
+  "guessed": false
+ },
+ {
+  "name": "후히",
+  "type": "카페",
+  "list": "카페",
+  "category": "카페",
+  "food": [],
+  "vibe": [
+   "무난"
+  ],
+  "zone": "속초권(차 20~35분)",
+  "dist_km": 9.71,
+  "address": "강원 속초시 중앙시장로3길 5",
+  "lat": 38.20584,
+  "lng": 128.58808,
+  "sid": "1532819086",
+  "thumb": "",
+  "naver": "https://map.naver.com/p/entry/place/1532819086",
+  "guessed": false
+ },
+ {
+  "name": "메를로 커피",
+  "type": "카페",
+  "list": "카페",
+  "category": "카페",
+  "food": [],
+  "vibe": [
+   "무난"
+  ],
+  "zone": "속초권(차 20~35분)",
+  "dist_km": 9.87,
+  "address": "강원 속초시 번영로 9",
+  "lat": 38.2021002,
+  "lng": 128.5799946,
+  "sid": "1621901085",
+  "thumb": "",
+  "naver": "https://map.naver.com/p/entry/place/1621901085",
+  "guessed": false
+ },
+ {
+  "name": "마카오박",
+  "type": "카페",
+  "list": "카페",
+  "category": "카페",
+  "food": [],
+  "vibe": [
+   "무난"
+  ],
+  "zone": "속초권(차 20~35분)",
+  "dist_km": 10.07,
+  "address": "강원 속초시 중앙로129번길 4",
+  "lat": 38.2029865,
+  "lng": 128.5903202,
+  "sid": "1100393460",
+  "thumb": "",
+  "naver": "https://map.naver.com/p/entry/place/1100393460",
+  "guessed": false
  }
 ]
