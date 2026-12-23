@@ -4450,25 +4450,6 @@
   "guessed": false
  },
  {
-  "name": "커피해요",
-  "type": "카페",
-  "list": "카페",
-  "category": "카페",
-  "food": [],
-  "vibe": [
-   "무난"
-  ],
-  "zone": "고성권(차 10~15분)",
-  "dist_km": 8.94,
-  "address": "강원 속초시 영랑해안길 149-1",
-  "lat": 38.21615,
-  "lng": 128.59577,
-  "sid": "1549591210",
-  "thumb": "",
-  "naver": "https://map.naver.com/p/entry/place/1549591210",
-  "guessed": false
- },
- {
   "name": "도터앤도",
   "type": "카페",
   "list": "카페",
@@ -7281,25 +7262,6 @@
   "guessed": false
  },
  {
-  "name": "교암길62PIZZA",
-  "type": "식사",
-  "list": "식사",
-  "category": "음식점",
-  "food": [],
-  "vibe": [
-   "무난"
-  ],
-  "zone": "도보권",
-  "dist_km": 0.42,
-  "address": "강원 고성군 교암길 62",
-  "lat": 38.290793,
-  "lng": 128.546251,
-  "sid": "1233872415",
-  "thumb": "",
-  "naver": "https://map.naver.com/p/entry/place/1233872415",
-  "guessed": false
- },
- {
   "name": "옛날수제비",
   "type": "식사",
   "list": "식사",
@@ -9824,6 +9786,120 @@
   "sid": "1100393460",
   "thumb": "",
   "naver": "https://map.naver.com/p/entry/place/1100393460",
+  "guessed": false
+ },
+ {
+  "name": "서주방",
+  "type": "술집",
+  "list": "술집",
+  "category": "술집",
+  "food": [],
+  "vibe": [
+   "무난"
+  ],
+  "zone": "속초권(차 20~35분)",
+  "dist_km": 9.05,
+  "address": "강원 속초시 영랑해안6길 12",
+  "lat": 38.21505,
+  "lng": 128.5959,
+  "sid": "2007925109",
+  "thumb": "",
+  "naver": "https://map.naver.com/p/entry/place/2007925109",
+  "guessed": false
+ },
+ {
+  "name": "청우숯불갈비",
+  "type": "식사",
+  "list": "식사",
+  "category": "음식점",
+  "food": [],
+  "vibe": [
+   "무난"
+  ],
+  "zone": "속초권(차 20~35분)",
+  "dist_km": 11.81,
+  "address": "강원 고성군 남천마루3길 2-5",
+  "lat": 38.3781479,
+  "lng": 128.4780118,
+  "sid": "1310173532",
+  "thumb": "",
+  "naver": "https://map.naver.com/p/entry/place/1310173532",
+  "guessed": false
+ },
+ {
+  "name": "황가네찜",
+  "type": "식사",
+  "list": "식사",
+  "category": "음식점",
+  "food": [],
+  "vibe": [
+   "무난"
+  ],
+  "zone": "속초권(차 20~35분)",
+  "dist_km": 9.2,
+  "address": "강원 속초시 영랑해안길 95",
+  "lat": 38.2144645,
+  "lng": 128.5980735,
+  "sid": "15004968",
+  "thumb": "",
+  "naver": "https://map.naver.com/p/entry/place/15004968",
+  "guessed": false
+ },
+ {
+  "name": "사돈집",
+  "type": "식사",
+  "list": "식사",
+  "category": "음식점",
+  "food": [],
+  "vibe": [
+   "무난"
+  ],
+  "zone": "속초권(차 20~35분)",
+  "dist_km": 9.18,
+  "address": "강원 속초시 영랑해안1길 8",
+  "lat": 38.2142067,
+  "lng": 128.5968861,
+  "sid": "11710868",
+  "thumb": "",
+  "naver": "https://map.naver.com/p/entry/place/11710868",
+  "guessed": false
+ },
+ {
+  "name": "비엔토 테이크아웃",
+  "type": "카페",
+  "list": "카페",
+  "category": "카페",
+  "food": [],
+  "vibe": [
+   "무난"
+  ],
+  "zone": "속초권(차 20~35분)",
+  "dist_km": 9.82,
+  "address": "강원 고성군 미시령옛길 1153",
+  "lat": 38.210318,
+  "lng": 128.4926773,
+  "sid": "1025752689",
+  "thumb": "",
+  "naver": "https://map.naver.com/p/entry/place/1025752689",
+  "guessed": false
+ },
+ {
+  "name": "델피노 카페로까",
+  "type": "카페",
+  "list": "카페",
+  "category": "카페",
+  "food": [],
+  "vibe": [
+   "무난"
+  ],
+  "zone": "속초권(차 20~35분)",
+  "dist_km": 9.74,
+  "address": "강원 고성군 미시령옛길 1153",
+  "lat": 38.210569,
+  "lng": 128.4940735,
+  "sid": "31850503",
+  "thumb": "",
+  "naver": "https://map.naver.com/p/entry/place/31850503",
   "guessed": false
  }
 ]
