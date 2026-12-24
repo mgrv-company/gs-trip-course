@@ -237,19 +237,7 @@ $('#typeChips').addEventListener('click', e => {
 });
 $('#sortSel').addEventListener('change', () => { curSort = $('#sortSel').value; render(); });
 
-// 사이트 스냅샷 재빌드 (평소 불필요 — 매일 아침 자동. 급할 때 수동 트리거)
-$('#rebuildBtn').addEventListener('click', async () => {
-  if (!confirm('사이트 스냅샷을 지금 다시 만들까요?\n(편집은 이미 즉시 반영되고 있어요. 1~2분 걸립니다.)')) return;
-  $('#rebuildBtn').disabled = true;
-  try {
-    await api('/admin/rebuild', { method: 'POST' });
-    toast('🔄 재빌드 시작 — 1~2분 후 스냅샷 갱신');
-  } catch (e) {
-    toast('재빌드 실패: ' + e.message, true);
-  } finally {
-    $('#rebuildBtn').disabled = false;
-  }
-});
+// (2026-12-24) 사이트 스냅샷 재빌드 버튼은 뺐다. GH_TOKEN 이 없어 늘 실패했고, 매일 07:00 자동 빌드가 같은 일을 한다.
 
 // ── 편집 저장 (누르는 순간 반영) ─────────────────────
 function rowPayload(sid) {
