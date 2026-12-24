@@ -1,11 +1,13 @@
 // gs-trip-course 어드민 백엔드 — Cloudflare Worker + D1
 //
 // 역할 3가지:
-//  1) 어드민: 비밀번호 로그인 → 가게 편집(제외/예약/강추/포장/메모/직접추가)을 DB에 즉시 저장
+//  1) 어드민: 구글 회사 계정 로그인 → 가게 편집(제외/예약/강추/포장/메모/직접추가)을 DB에 즉시 저장
 //  2) 투숙객 페이지: 편집 데이터를 공개로 읽어가 places.js 스냅샷 위에 얹음 (저장 즉시 반영)
 //  3) 피드백: 방문객 의견 수신 → 검증·횟수제한 후 슬랙 #gs-routine 전송 (구 Apps Script 대체)
 //
-// 비밀값(코드 밖, wrangler secret): ADMIN_PASSWORD, SLACK_WEBHOOK
+// 비밀값(코드 밖, wrangler secret): SLACK_WEBHOOK, CARD_WEBHOOK, GH_TOKEN,
+//   GOOGLE_CLIENT_ID·GOOGLE_CLIENT_SECRET(공간 히스토리와 같은 구글 OAuth 클라이언트), ADMIN_EMAILS(들어올 수 있는 계정, 쉼표로 구분),
+//   ADMIN_PASSWORD — (2026-12-24) 로그인에는 더 안 쓰지만 방문자 구분 값(visitorHash)의 재료라 지우지 않는다. 지우면 그날 방문자 수가 두 번 셈.
 // 공개값(wrangler.jsonc vars): FB_TOKEN
 
 import PICKS_BACKFILL from './picks-backfill.js';   // 모음 페이지 이전에 보낸 카드 22장 (2026-10-07)
@@ -13,7 +15,11 @@ import PICKS_BACKFILL from './picks-backfill.js';   // 모음 페이지 이전�
 const SITE_URL = 'https://mgrv-company.github.io/gs-trip-course';   // 투숙객 페이지 주소 (지난 카드 작은 그림이 여기 있다)
 const SESSION_DAYS = 60;            // 어드민 로그인 유지 기간
 const FB_LIMIT = 15;                // 피드백: 10분당 최대 건수
-const LOGIN_LIMIT = 10;             // 로그인 시도: IP당 10분에 최대 횟수 (무차별 대입 방지)
+const LOGIN_LIMIT = 10;             // 구글 로그인 시작: IP당 10분에 최대 횟수 (남용 방지)
+const CLAIM_LIMIT = 400;            // 로그인 결과 묻기(/auth/claim): IP당 10분 최대 — 화면이 1.5초마다 묻고 3분이면 멈추므로 한 번에 120회 안팎
+const LOGIN_WAIT_SEC = 300;         // 구글 로그인 창을 마친 뒤 화면이 결과를 가져갈 수 있는 시간(5분)
+const ALLOWED_DOMAIN = 'mgrv.company';
+const OAUTH_STATE_COOKIE = 'gst_oauth';
 const VIEW_LIMIT = 40;             // 조회수 집계: IP당 10분 최대 (부풀리기·D1 쓰기 남용 방지)
 const CLICK_LIMIT = 120;           // 가게 클릭 집계: IP당 10분 최대 (남용 방지, 정상 사용엔 넉넉)
 const IMPRESSION_LIMIT = 300;      // 노출 집계: IP당 10분 최대 (렌더마다 1회·디바운스라 넉넉)
@@ -94,14 +100,154 @@ async function checkAuth(req, db) {
   const auth = req.headers.get('Authorization') || '';
   const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
   if (!token) return false;
-  const row = await db.prepare('SELECT created_at FROM sessions WHERE token = ?').bind(token).first();
+  const row = await db.prepare('SELECT created_at, email FROM sessions WHERE token = ?').bind(token).first();
   if (!row) return false;
   const ageMs = Date.now() - new Date(row.created_at).getTime();
-  if (ageMs > SESSION_DAYS * 86400 * 1000) {
+  // email 이 빈 줄 = 2026-12-24 전 비밀번호로 받은 세션. 구글 로그인으로 바꾸면서 다시 로그인하게 한다.
+  if (ageMs > SESSION_DAYS * 86400 * 1000 || !row.email) {
     await db.prepare('DELETE FROM sessions WHERE token = ?').bind(token).run();
     return false;
   }
   return true;
+}
+
+// ── 구글 회사 계정 로그인 (2026-12-24, 비밀번호 로그인 대체) ────────────────────
+// 화면(GitHub Pages)과 이 서버의 주소가 달라 쿠키로 로그인을 넘길 수 없고, 구글 화면은 고성 어드민 iframe 안에 못 띄운다.
+// 그래서: 화면이 아무도 모르는 번호(n)를 만들어 작은 창으로 /auth/google?n=… 을 연다 → 구글 → 콜백이 명단을 확인하고
+// 세션을 만들어 그 번호에 맡긴다 → 화면이 /auth/claim 으로 번호를 내고 세션을 받아 간다(작은 창과 화면이 직접 말할 필요가 없다).
+// 남이 만든 번호로 로그인하게 꾀어도 가져가지 못하게, 맡긴 쪽 IP 와 가져가는 쪽 IP 가 같아야 내준다.
+const adminEmails = env => String(env.ADMIN_EMAILS || '').toLowerCase().split(/[\s,;]+/).filter(Boolean);
+const NONCE_RE = /^[a-f0-9]{32,64}$/;
+
+function b64urlDecode(s) {
+  return atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4));
+}
+
+function readCookie(req, name) {
+  const m = (req.headers.get('Cookie') || '').match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`));
+  return m ? m[1] : '';
+}
+
+// 작은 창에 보여 줄 짧은 안내 화면. 성공이면 스스로 닫힌다.
+function loginPage(message, ok, status = ok ? 200 : 400) {
+  const safe = String(message).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>트립코스 관리 로그인</title></head>
+<body style="font-family:Pretendard,system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#fff;color:#111">
+<div style="text-align:center;padding:24px;max-width:360px"><p style="font-size:16px;line-height:1.6">${safe}</p>
+<button onclick="window.close()" style="margin-top:8px;padding:10px 18px;border:1px solid #111;background:#fff;border-radius:6px;font-size:15px">창 닫기</button></div>
+${ok ? '<script>setTimeout(function(){window.close()},800)</script>' : ''}</body></html>`;
+  return new Response(html, { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+}
+
+async function handleGoogleStart(req, url, env, db) {
+  const clientId = String(env.GOOGLE_CLIENT_ID || '').trim();
+  if (!clientId || !String(env.GOOGLE_CLIENT_SECRET || '').trim() || !adminEmails(env).length) {
+    return loginPage('구글 로그인 설정이 아직 끝나지 않았어요. 관리자에게 알려 주세요.', false, 503);
+  }
+  const nonce = url.searchParams.get('n') || '';
+  if (!NONCE_RE.test(nonce)) return loginPage('잘못된 로그인 주소예요. 관리 화면에서 다시 눌러 주세요.', false);
+  const ip = req.headers.get('CF-Connecting-IP') || 'local';
+  if (await overLimit(db, 'login@' + ip, LOGIN_LIMIT)) return loginPage('시도가 너무 많아요. 10분 뒤 다시 해 주세요.', false, 429);
+  const state = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+  const google = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+  google.search = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: `${url.origin}/auth/google/callback`,
+    response_type: 'code',
+    scope: 'openid email',
+    hd: ALLOWED_DOMAIN,          // 계정 고르는 화면에 회사 계정만 보이게(검사는 콜백에서 다시 한다)
+    prompt: 'select_account',
+    state,
+  }).toString();
+  return new Response(null, {
+    status: 302,
+    headers: {
+      Location: google.toString(),
+      'Set-Cookie': `${OAUTH_STATE_COOKIE}=${state}.${nonce}; Path=/auth/google; Max-Age=600; HttpOnly; Secure; SameSite=Lax`,
+      'Cache-Control': 'no-store',
+    },
+  });
+}
+
+async function handleGoogleCallback(req, url, env, db) {
+  const [state, nonce] = readCookie(req, OAUTH_STATE_COOKIE).split('.');
+  if (!state || !NONCE_RE.test(nonce || '') || url.searchParams.get('state') !== state) {
+    return loginPage('로그인 시간이 지났어요. 관리 화면에서 다시 눌러 주세요.', false);
+  }
+  const code = url.searchParams.get('code');
+  if (!code) return loginPage('로그인을 취소했어요. 창을 닫아 주세요.', false);
+  const clientId = String(env.GOOGLE_CLIENT_ID || '').trim();
+  const res = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      code,
+      client_id: clientId,
+      client_secret: String(env.GOOGLE_CLIENT_SECRET || '').trim(),
+      redirect_uri: `${url.origin}/auth/google/callback`,
+      grant_type: 'authorization_code',
+    }),
+  });
+  const tok = await res.json().catch(() => ({}));
+  if (!res.ok || !tok.id_token) {
+    console.error('구글 토큰 교환 실패', res.status, tok.error || '');
+    return loginPage('구글 로그인에 실패했어요. 다시 시도해 주세요.', false, 502);
+  }
+  // 구글 토큰 창구에서 비밀값으로 직접 받은 값이라 서명 검사는 생략한다(구글 안내와 같음). 내용만 확인한다.
+  let info;
+  try { info = JSON.parse(b64urlDecode(tok.id_token.split('.')[1])); } catch (e) { info = {}; }
+  const email = String(info.email || '').toLowerCase();
+  const companyAccount = info.aud === clientId
+    && ['https://accounts.google.com', 'accounts.google.com'].includes(info.iss)
+    && info.email_verified === true
+    && info.hd === ALLOWED_DOMAIN
+    && email.endsWith(`@${ALLOWED_DOMAIN}`);
+  if (!companyAccount) return loginPage(`회사 계정(@${ALLOWED_DOMAIN})으로만 들어올 수 있어요.`, false, 403);
+  if (!adminEmails(env).includes(email)) return loginPage(`${email} 계정은 트립코스 관리 명단에 없어요.`, false, 403);
+
+  const token = await createSession(db, email);
+  const ip = req.headers.get('CF-Connecting-IP') || 'local';
+  await db.prepare('INSERT OR REPLACE INTO login_waits (nonce, token, ip, created_at) VALUES (?, ?, ?, ?)')
+    .bind(nonce, token, ip, new Date().toISOString()).run();
+  const page = loginPage('로그인했어요. 이 창은 곧 닫혀요.', true);
+  const headers = new Headers(page.headers);
+  headers.append('Set-Cookie', `${OAUTH_STATE_COOKIE}=; Path=/auth/google; Max-Age=0; HttpOnly; Secure; SameSite=Lax`);
+  return new Response(page.body, { status: 200, headers });
+}
+
+// 화면이 번호를 내면 맡겨 둔 세션을 한 번만 내준다. 아직 없으면 pending.
+async function handleClaim(req, db) {
+  const ip = req.headers.get('CF-Connecting-IP') || 'local';
+  if (await overLimit(db, 'claim@' + ip, CLAIM_LIMIT)) return json(req, { error: '시도가 너무 많아요. 10분 뒤 다시 해 주세요.' }, 429);
+  let body;
+  try { body = await req.json(); } catch (e) { return json(req, { error: '형식 오류' }, 400); }
+  const nonce = String(body.n || '');
+  if (!NONCE_RE.test(nonce)) return json(req, { error: '형식 오류' }, 400);
+  const cutoff = new Date(Date.now() - LOGIN_WAIT_SEC * 1000).toISOString();
+  const row = await db.prepare('SELECT token, ip FROM login_waits WHERE nonce = ? AND created_at >= ?').bind(nonce, cutoff).first();
+  if (!row) return json(req, { pending: true });
+  await db.prepare('DELETE FROM login_waits WHERE nonce = ?').bind(nonce).run();
+  if (row.ip !== ip) {
+    await db.prepare('DELETE FROM sessions WHERE token = ?').bind(row.token).run();
+    return json(req, { error: '로그인한 기기와 다른 곳에서 요청했어요. 다시 로그인해 주세요.' }, 403);
+  }
+  return json(req, { token: row.token });
+}
+
+async function createSession(db, email) {
+  const token = crypto.randomUUID() + crypto.randomUUID().replace(/-/g, '');
+  const now = new Date().toISOString();
+  await db.prepare('INSERT INTO sessions (token, created_at, email) VALUES (?, ?, ?)').bind(token, now, email).run();
+  // 만료 세션·지난 로그인 대기·오래된 카운터 청소 (로그인 때마다 가볍게)
+  // created_at 은 ISO 형식('...T...Z')이라 SQLite datetime()과 문자열 형식이 달라,
+  // 기준 시각도 JS에서 같은 ISO 로 만들어 비교 (형식 불일치로 인한 경계일 오차 방지)
+  const cutoff = new Date(Date.now() - SESSION_DAYS * 86400 * 1000).toISOString();
+  await db.prepare('DELETE FROM sessions WHERE created_at < ?').bind(cutoff).run();
+  await db.prepare('DELETE FROM login_waits WHERE created_at < ?').bind(new Date(Date.now() - LOGIN_WAIT_SEC * 1000).toISOString()).run();
+  // 카운터 키는 '2026-07-06T08:1|fb' 꼴 — 맨 앞 날짜가 어제보다 오래되면 삭제
+  await db.prepare("DELETE FROM rate_counters WHERE substr(bucket, 1, 10) < date('now', '-1 day')").run();
+  return token;
 }
 
 // overrides 행 → 프론트에서 쓰는 축약 객체 (0인 플래그·빈 메모는 생략해 가볍게)
@@ -685,31 +831,10 @@ export default {
       }
 
       // ── 어드민: 로그인 ───────────────────────────────────────
-      if (path === '/login' && req.method === 'POST') {
-        // IP별 제한 — 남이 로그인 시도를 퍼부어도 어드민 본인은 안 잠기게
-        const ip = req.headers.get('CF-Connecting-IP') || 'local';
-        if (await overLimit(db, 'login@' + ip, LOGIN_LIMIT)) {
-          return json(req, { error: '시도가 너무 많아요. 10분 뒤 다시 해주세요.' }, 429);
-        }
-        let body;
-        try { body = await req.json(); } catch { return json(req, { error: '형식 오류' }, 400); }
-        if (!body.password || body.password !== env.ADMIN_PASSWORD) {
-          return json(req, { error: '비밀번호가 맞지 않아요.' }, 401);
-        }
-        const token = crypto.randomUUID() + crypto.randomUUID().replace(/-/g, '');
-        const now = new Date().toISOString();
-        await db.prepare('INSERT INTO sessions (token, created_at) VALUES (?, ?)').bind(token, now).run();
-        // 만료 세션·오래된 카운터 청소 (로그인 때마다 가볍게)
-        // created_at 은 ISO 형식('...T...Z')이라 SQLite datetime()과 문자열 형식이 달라,
-        // 기준 시각도 JS에서 같은 ISO 로 만들어 비교 (형식 불일치로 인한 경계일 오차 방지)
-        const cutoff = new Date(Date.now() - SESSION_DAYS * 86400 * 1000).toISOString();
-        await db.prepare('DELETE FROM sessions WHERE created_at < ?').bind(cutoff).run();
-        // 카운터 키는 '2026-07-06T08:1|fb' 꼴 — 맨 앞 날짜가 어제보다 오래되면 삭제
-        await db.prepare(
-          "DELETE FROM rate_counters WHERE substr(bucket, 1, 10) < date('now', '-1 day')"
-        ).run();
-        return json(req, { token });
-      }
+      // (2026-12-24) 비밀번호 로그인(POST /login)은 없앴다. 구글 회사 계정 + ADMIN_EMAILS 명단만 들어온다.
+      if (path === '/auth/google' && req.method === 'GET') return handleGoogleStart(req, url, env, db);
+      if (path === '/auth/google/callback' && req.method === 'GET') return handleGoogleCallback(req, url, env, db);
+      if (path === '/auth/claim' && req.method === 'POST') return handleClaim(req, db);
 
       // ── 여기부터는 로그인 필요 ────────────────────────────────
       if (path.startsWith('/admin/') || path === '/logout' || path === '/card/send' || path === '/card/link' || path.startsWith('/card/drafts') || path === '/card/defaults') {

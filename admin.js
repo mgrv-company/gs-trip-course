@@ -75,29 +75,20 @@ function showMsg(id, kind, text) {
 }
 
 // ── 로그인 ──────────────────────────────────────────
+// (2026-12-24) 비밀번호 대신 구글 회사 계정. 작은 창은 클릭 순간에만 열리므로 await 앞에서 바로 부른다(google-login.js).
 async function doLogin() {
-  const pw = $('#pwInput').value;
-  if (!pw) { showMsg('loginMsg', 'err', '비밀번호를 입력하세요.'); return; }
-  $('#loginBtn').disabled = true;
+  const waiting = gstGoogleLogin();
+  showMsg('loginMsg', 'ok', '열린 창에서 회사 계정을 골라 주세요.');
   try {
-    const r = await fetch(API + '/login', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ password: pw }),
-    });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) { showMsg('loginMsg', 'err', j.error || '로그인 실패'); return; }
-    token = j.token;
+    token = await waiting;
     localStorage.setItem(SESSION_KEY, token);
-    $('#pwInput').value = '';
+    $('#loginMsg').className = 'msg';
     enterApp();
   } catch (e) {
-    showMsg('loginMsg', 'err', '연결 실패 — 인터넷 상태를 확인해주세요.');
-  } finally {
-    $('#loginBtn').disabled = false;
+    if (e.message) showMsg('loginMsg', 'err', e.message);   // 빈 글 = 다시 눌러서 앞의 기다림을 버린 것
   }
 }
 $('#loginBtn').addEventListener('click', doLogin);
-$('#pwInput').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
 $('#logoutBtn').addEventListener('click', async () => {
   try { await api('/logout', { method: 'POST' }); } catch (e) { /* 만료돼도 로컬은 지움 */ }
   localStorage.removeItem(SESSION_KEY);

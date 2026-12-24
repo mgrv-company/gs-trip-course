@@ -535,6 +535,7 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html-to-image/1.11.13/html-to-image.js"></script>
 <script src="places.js?v=8"></script>
+<script src="google-login.js?v=1"></script>
 <script>
 // ───────── 설정 ─────────
 // 워커: 네이버 사진 중계(/public/img) + 등록 사진 목록(/public/naver-photos). 로컬 시험은 ?worker=http://127.0.0.1:8787
@@ -1469,16 +1470,16 @@ function applyState(s) {
   }
 }
 function fmtAt(iso) { const d = new Date(iso); return isNaN(d) ? '' : `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; }
-// silent: 자동 저장용 — 비밀번호를 절대 묻지 않는다(토큰이 없거나 만료면 null)
+// silent: 자동 저장용 — 로그인 창을 절대 띄우지 않는다(토큰이 없거나 만료면 null)
 async function draftFetch(pathname, init, silent) {
   let tok = silent ? (authFailed ? '' : (localStorage.getItem(TOKEN_KEY) || localStorage.getItem('gstAdminSession') || '')) : await ensureToken(false);
   if (!tok) return null;
   const run = token => fetch(`${ADMIN_API}${pathname}`, { ...(init || {}), headers: { ...((init && init.headers) || {}), Authorization: 'Bearer ' + token } });
   let r = await run(tok);
   if (r.status === 401) {
-    localStorage.removeItem(TOKEN_KEY);
+    dropToken(tok);
     if (silent) { authFailed = true; return null; }
-    tok = await ensureToken(true); if (!tok) return null; r = await run(tok);
+    tok = await ensureToken(false); if (!tok) return null; r = await run(tok);
   }
   return r;
 }
@@ -1577,7 +1578,7 @@ function renderDrafts() {
 async function listDrafts(silent) {
   const st = $('draftStatus');
   try {
-    const r = await draftFetch('/card/drafts'); if (!r) { $('drafts').innerHTML = '<div class="empty">어드민 비밀번호로 로그인하면 목록이 보여요.</div>'; return; }
+    const r = await draftFetch('/card/drafts'); if (!r) { $('drafts').innerHTML = '<div class="empty">회사 구글 계정으로 로그인하면 목록이 보여요.</div>'; return; }
     const j = await r.json(); if (!r.ok || !j.ok) throw new Error(j.error || 'HTTP ' + r.status);
     draftCache = j.drafts || []; renderDrafts(); refreshSaveState();
     if (!silent) { st.className = 'status'; st.textContent = `저장된 묶음 ${draftCache.length}개`; }
@@ -1632,7 +1633,7 @@ $('btnNewBundle').addEventListener('click', async () => {
 });
 
 // ───────── 트립코스 채널로 보내기 ─────────
-// 어드민 비밀번호로 한 번 로그인하면(토큰은 이 기기에 저장) 이후엔 바로 보내진다. 자동 추천(매일 11시)은 껐고 이 버튼이 그 자리를 대신한다.
+// 회사 구글 계정으로 한 번 로그인하면(토큰은 이 기기에 저장) 이후엔 바로 보내진다. 자동 추천(매일 11시)은 껐고 이 버튼이 그 자리를 대신한다.
 const TOKEN_KEY = 'gs-card-maker-token';
 function sendMessageDefault() {
   const vars = {
@@ -1646,18 +1647,21 @@ function sendMessageDefault() {
   return src.split('\n').filter(line => !Object.entries(vars).some(([k, v]) => line.includes(k) && !v))
     .map(line => Object.entries(vars).reduce((s, [k, v]) => s.split(k).join(v), line)).join('\n');
 }
+// 서버가 거절한 토큰만 지운다(카드 만들기 토큰이 옛 것이어도 어드민에서 새로 받은 세션은 살려 쓰게).
+function dropToken(tok) {
+  if (localStorage.getItem(TOKEN_KEY) === tok) localStorage.removeItem(TOKEN_KEY);
+  if (localStorage.getItem('gstAdminSession') === tok) localStorage.removeItem('gstAdminSession');
+}
 async function ensureToken(force) {
-  // 같은 주소(mgrv-company.github.io)의 admin.html 에 로그인돼 있으면 그 세션을 그대로 쓴다 — 비밀번호를 또 안 물어봄
+  // 같은 주소(mgrv-company.github.io)의 admin.html 에 로그인돼 있으면 그 세션을 그대로 쓴다 — 또 묻지 않는다
   let tok = force ? '' : (localStorage.getItem(TOKEN_KEY) || localStorage.getItem('gstAdminSession') || '');
   if (tok) return tok;
-  const pw = (window.prompt('트립코스 어드민(admin.html) 비밀번호를 입력하세요 (이 기기에 한 번만 저장돼요)') || '').trim();
-  if (!pw) return '';
-  const r = await fetch(`${ADMIN_API}/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw }) });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok || !j.token) throw new Error(j.error || '로그인 실패');
-  localStorage.setItem(TOKEN_KEY, j.token);
+  // (2026-12-24) 비밀번호 대신 구글 회사 계정(google-login.js). 작은 창은 클릭 순간에만 열려서 앞에 await 를 두지 않는다.
+  let token;
+  try { token = await gstGoogleLogin(); } catch (e) { if (!e.message) return ''; throw e; }
+  localStorage.setItem(TOKEN_KEY, token);
   authFailed = false;
-  return j.token;
+  return token;
 }
 // '복사' 버튼용 — 서버에 클릭 세는 주소(/go/번호)를 만들어 받는다 (로그인 필요)
 async function makeTrackedLink(p) {
@@ -1665,7 +1669,7 @@ async function makeTrackedLink(p) {
   if (!tok) throw new Error('로그인하지 않음');
   const post = token => fetch(`${ADMIN_API}/card/link`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ link: p.u, sid: String(p.s), name: p.n }) });
   let r = await post(tok);
-  if (r.status === 401) { localStorage.removeItem(TOKEN_KEY); tok = await ensureToken(true); if (!tok) throw new Error('로그인하지 않음'); r = await post(tok); }
+  if (r.status === 401) { dropToken(tok); tok = await ensureToken(false); if (!tok) throw new Error('로그인하지 않음'); r = await post(tok); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok || !j.ok) throw new Error(j.error || ('HTTP ' + r.status));
   return j.url;
@@ -1697,7 +1701,7 @@ $('btnSend').addEventListener('click', async () => {
       return fetch(`${ADMIN_API}/card/send`, { method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: fd });
     };
     let r = await post(tok);
-    if (r.status === 401) { localStorage.removeItem(TOKEN_KEY); tok = await ensureToken(true); if (!tok) { st.textContent = ''; return; } r = await post(tok); }
+    if (r.status === 401) { dropToken(tok); tok = await ensureToken(false); if (!tok) { st.textContent = ''; return; } r = await post(tok); }
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.ok) throw new Error(j.error || ('HTTP ' + r.status));
     st.textContent = '';

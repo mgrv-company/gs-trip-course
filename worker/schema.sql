@@ -142,9 +142,18 @@ CREATE TABLE IF NOT EXISTS card_link_hits (
   PRIMARY KEY (id, day, visitor)
 );
 
--- 어드민 로그인 세션 (비밀번호 확인 후 발급되는 임시 열쇠)
+-- 어드민 로그인 세션 (구글 회사 계정 확인 후 발급되는 임시 열쇠. 2026-12-24 전에는 비밀번호로 발급)
 CREATE TABLE IF NOT EXISTS sessions (
   token      TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL,
+  email      TEXT                           -- 로그인한 구글 계정. 비어 있으면 옛 비밀번호 세션이라 거절
+);
+
+-- 구글 로그인 창에서 받은 세션을 화면이 가져갈 때까지 잠깐 맡겨 두는 곳 (5분 뒤 지움)
+CREATE TABLE IF NOT EXISTS login_waits (
+  nonce      TEXT PRIMARY KEY,              -- 화면이 만든 번호
+  token      TEXT NOT NULL,
+  ip         TEXT NOT NULL,                 -- 맡긴 쪽 IP. 가져가는 쪽 IP 와 같아야 내준다
   created_at TEXT NOT NULL
 );
 
